@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Walk the Oldest Town</title>
+<meta name="claude:search" content="A phone walking tour of historic downtown Nacogdoches, Texas. A map shows numbered stops, your position, and the next stop's distance and direction; arriving at a stop opens its history. A then-and-now slider lays historic Sanborn fire insurance maps over the streets. Works like an audio-guide or geocaching app, with a walk simulator and a builder for pinning stops and aligning old maps.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#15110f);--ink:light-dark(#1d1714,#f3ece8);--mute:light-dark(#655a54,#b8aca5);--brick:light-dark(#a3402b,#c4553d);--brick2:light-dark(#7a2c1d,#e58c74);--pine:light-dark(#22513f,#62b28f);--ground:light-dark(#ecebe8,#221c19);--you:light-dark(#1764d8,#5aa2ff);--line:light-dark(#d9d2cd,#3b322d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Barlow Condensed",Barlow,sans-serif;line-height:1.05;margin:0}
+button,.btn{font:600 16px Barlow,sans-serif;min-height:44px;padding:0 16px;border-radius:10px;border:2px solid var(--brick);background:var(--brick);color:#fff;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+button.ghost,.btn.ghost{background:transparent;color:var(--brick2)}
+button:focus-visible,.btn:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid var(--you);outline-offset:2px}
+button:disabled{opacity:.45;cursor:default}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--brick);color:#fff;padding:20px 16px 18px}
+header .in{max-width:1240px;margin:0 auto}
+header h1{font-size:clamp(34px,8vw,52px)}
+header p{margin:6px 0 0;opacity:.92;max-width:60ch}
+</style>
+<header><div class="in">
+<h1>Walk the Oldest Town</h1>
+<p>A self-guided walk through historic Nacogdoches: <span id="sum"></span>. Start at the visitor center on Main Street.</p>
+</div></header>
+
+<style>
+main{max-width:1240px;margin:0 auto;padding:16px;display:grid;gap:16px}
+@media(min-width:900px){main{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);align-items:start}#mapwrap{position:sticky;top:16px}}
+#mapwrap{background:var(--ground);border-radius:14px;overflow:hidden}
+.mbox{position:relative;height:min(62vh,560px)}
+#lmap{position:absolute;inset:0;z-index:0;background:var(--ground);font:inherit}
+#map{position:absolute;inset:0;z-index:1;display:block;width:100%;height:100%;background:var(--ground);touch-action:manipulation;cursor:crosshair}
+.real #map{display:none}
+.lpin{width:30px;height:30px;border-radius:50%;background:var(--bg);border:3px solid var(--brick);color:var(--brick2);display:grid;place-items:center;font:700 15px "Barlow Condensed",sans-serif;box-shadow:0 1px 4px rgb(0 0 0/.35)}
+.lpin.v{background:var(--pine);border-color:var(--pine);color:#fff}
+.lpin.nx{background:var(--brick);color:#fff;border-width:4px}
+.leaflet-tooltip.ltip{background:var(--bg);color:var(--ink);border:0;font:600 13px Barlow,sans-serif;padding:2px 6px;box-shadow:0 1px 3px rgb(0 0 0/.3)}
+.leaflet-tooltip.ltip::before{display:none}
+.lroute{stroke:var(--brick)}
+.lyou{fill:var(--you);stroke:#fff}
+.lacc{fill:var(--you);stroke:var(--you)}
+.leaflet-container a{color:var(--brick2)}
+:root[data-theme=dark] .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.85) contrast(.9)}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.85) contrast(.9)}}
+#map .route{fill:none;stroke:var(--brick);stroke-width:4;stroke-linecap:round;stroke-linejoin:round;opacity:.55}
+#map .route.b{stroke-dasharray:3 9;opacity:.5}
+#map .grid{stroke:var(--line);stroke-width:1}
+#map .stop{cursor:pointer}
+#map .stop circle{fill:var(--bg);stroke:var(--brick);stroke-width:3}
+#map .stop text{fill:var(--brick2);font:700 15px "Barlow Condensed",sans-serif;text-anchor:middle}
+#map .stop.v circle{fill:var(--pine);stroke:var(--pine)}
+#map .stop.v text{fill:#fff}
+#map .stop.nx circle{fill:var(--brick);stroke-width:5}
+#map .stop.nx text{fill:#fff}
+#map .lbl{fill:var(--ink);font:600 13px Barlow,sans-serif;paint-order:stroke;stroke:var(--ground);stroke-width:4px}
+#map .acc{fill:var(--you);opacity:.15}
+#map .you{fill:var(--you);stroke:#fff;stroke-width:3}
+#map .far{fill:var(--you);font:600 13px Barlow,sans-serif}
+.then{display:grid;grid-template-columns:auto minmax(0,1fr) 4.2em;gap:4px 10px;align-items:center;padding:8px 12px;border-top:1px solid var(--line)}
+.then label{font-size:14px;font-weight:600}
+.then input{width:100%;height:44px;accent-color:var(--brick);margin:0}
+.then output{font:700 22px "Barlow Condensed",sans-serif;color:var(--brick2);text-align:end}
+.then .ticks{grid-column:2;display:flex;justify-content:space-between;font-size:12px;color:var(--mute);margin-top:-10px}
+.then .src{grid-column:1/-1;font-size:13px;color:var(--mute);margin:0}
+.sanb{image-rendering:auto}
+.nudge{display:grid;grid-template-columns:repeat(3,48px);gap:6px;margin:6px 0 12px}
+.nudge button{padding:0}
+.mapbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 12px;border-top:1px solid var(--line)}
+#gps{flex:1 1 220px;font-size:14px;color:var(--mute)}
+.note{font-size:13px;color:var(--mute);padding:0 12px 12px;margin:0}
+</style>
+<main>
+<section id="mapwrap" aria-label="Tour map">
+<div class="mbox" id="mbox"><div id="lmap"></div><svg id="map" role="img" aria-label="Map of tour stops; north is up"></svg></div>
+<div class="then">
+<label for="yr">Then</label><input type="range" id="yr" min="0" max="2" step="1" value="2" aria-describedby="thensrc"><output id="yrl" for="yr">Today</output>
+<span></span><div class="ticks" id="ticks"></div><span></span>
+<label for="op">Fade</label><input type="range" id="op" min="10" max="100" step="5" value="85"><output id="opl" for="op">85%</output>
+<p class="src" id="thensrc">Sanborn fire insurance maps of the blocks around Main and Church streets. Pink was brick, yellow was frame. From UT Libraries, public domain.</p>
+</div>
+<div class="mapbar">
+<span id="gps">Location is off.</span>
+<button id="go">Use my location</button>
+<button id="walk" class="ghost">Simulate the walk</button>
+</div>
+<p class="note" id="mnote">North is up. Lines join stops as the crow flies; use Walking directions for streets. Not on site? Tap the map to stand there.</p>
+</section>
+
+<style>
+#side{display:grid;gap:16px}
+#next{border:2px solid var(--brick);border-radius:14px;padding:16px}
+#next .k{font-size:14px;color:var(--mute);margin:0}
+#next h2{font-size:32px;margin:2px 0 10px}
+#next .dir{display:flex;align-items:center;gap:12px;font-size:20px;font-weight:600;margin:0 0 14px}
+#next .dir svg{width:44px;height:44px;flex:none}
+#next .dir path{fill:var(--you)}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+.bar{height:8px;background:var(--ground);border-radius:8px;overflow:hidden;margin:12px 0 0}
+.bar i{display:block;height:100%;background:var(--pine);width:0}
+#prog{font-size:14px;color:var(--mute);margin:6px 0 0}
+</style>
+<div id="side">
+<section id="next" aria-live="polite"></section>
+
+<style>
+#list h3{font-size:24px;margin:0 0 8px}
+#stops{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+#stops li{border-bottom:1px solid var(--line)}
+#stops button{all:unset;box-sizing:border-box;display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:10px;align-items:center;width:100%;min-height:56px;padding:8px 2px;cursor:pointer}
+#stops button:focus-visible{outline:3px solid var(--you)}
+#stops .n{width:30px;height:30px;border-radius:50%;border:2px solid var(--brick);display:grid;place-items:center;font:700 15px "Barlow Condensed",sans-serif;color:var(--brick2)}
+#stops .v .n{background:var(--pine);border-color:var(--pine);color:#fff}
+#stops .t b{display:block;font-weight:600}
+#stops .t span,#stops .d{font-size:14px;color:var(--mute)}
+#reset{margin-top:12px}
+</style>
+<section id="list">
+<h3>All stops</h3>
+<ul id="stops"></ul>
+<button id="reset" class="ghost">Start over</button>
+</section>
+
+<style>
+details{border:1px solid var(--line);border-radius:14px;padding:0 16px}
+summary{cursor:pointer;min-height:48px;display:flex;align-items:center;font-weight:600}
+details p{margin:0 0 12px;font-size:15px}
+select{font:16px Barlow,sans-serif;min-height:44px;padding:0 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);flex:1 1 200px}
+textarea{width:100%;height:150px;font:13px/1.4 ui-monospace,Menlo,monospace;border:1px solid var(--line);border-radius:10px;padding:8px;background:var(--ground);color:var(--ink);margin:12px 0}
+#bmsg{font-size:14px;color:var(--mute);margin:10px 0 0}
+</style>
+<details id="builder">
+<summary>Tour builder</summary>
+<p>For whoever lays out the tour: stand at a stop, choose it, and pin it to where you're standing. Copy the list when you're done and send it back to update the tour for everyone.</p>
+<div class="row"><select id="bstop" aria-label="Stop to pin"></select><button id="pin">Pin here</button></div>
+<p id="bmsg"></p>
+<p style="margin-top:8px"><b>Line up the Sanborn.</b> Pick a year with the slider, zoom in on a street corner, and nudge the old map until its streets sit on today’s.</p>
+<div class="row" style="align-items:center"><div class="nudge"><span></span><button data-nud="0,1" aria-label="Nudge north">↑</button><span></span><button data-nud="-1,0" aria-label="Nudge west">←</button><button id="nreset" class="ghost" aria-label="Reset nudge">0</button><button data-nud="1,0" aria-label="Nudge east">→</button><span></span><button data-nud="0,-1" aria-label="Nudge south">↓</button><span></span></div>
+<label style="font-size:15px"><input type="checkbox" id="big"> 5 m steps</label></div>
+<p id="nmsg" style="font-size:14px;color:var(--mute)"></p>
+<textarea id="bjson" readonly aria-label="Stop coordinates"></textarea>
+<div class="row" style="margin-bottom:16px"><button id="copy">Copy coordinates</button><button id="unpin" class="ghost">Undo my pins</button></div>
+</details>
+</div>
+</main>
+
+<style>
+#sheet{position:fixed;inset:0;background:rgb(0 0 0/.45);display:none;align-items:flex-end;justify-content:center;z-index:9}
+#sheet.on{display:flex}
+#card{background:var(--bg);width:100%;max-width:640px;max-height:88vh;overflow:auto;border-radius:18px 18px 0 0;padding:20px 18px 24px}
+@media(min-width:700px){#sheet{align-items:center}#card{border-radius:18px}}
+#card .era{color:var(--brick2);font-weight:600;margin:0}
+#card h2{font-size:clamp(32px,7vw,44px);margin:2px 0 12px}
+#card .arr{background:var(--pine);color:#fff;border-radius:10px;padding:10px 12px;font-weight:600;margin:0 0 12px}
+#card p{margin:0 0 12px;max-width:68ch}
+#card .look{border-left:4px solid var(--brick);padding-left:12px}
+#card .small{font-size:14px;color:var(--mute)}
+</style>
+<div id="sheet" role="dialog" aria-modal="true" aria-labelledby="ct"><div id="card"></div></div>
+
+<style>
+footer{text-align:center;font-size:13px;color:var(--mute);padding:28px 16px 36px}
+</style>
+<footer>Stop locations come from historical-marker coordinates and should be checked on foot. Hours change; check before visiting a museum.<br><br>Steve Marsden · dr.marsden@gmail.com · vibe coded with Claude</footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+{
+const STOPS=[
+{id:"plaza",n:1,short:"Plaza & Visitor Center",name:"Plaza Principal & Visitor Center",lat:31.602824,lon:-94.655289,era:"El Camino Real · founded 1779",
+story:["Main Street is El Camino Real de los Tejas, the Spanish royal road that ran from Mexico to Louisiana. In 1779 Antonio Gil Y’Barbo led settlers who had been ordered out of East Texas back to this spot, and the town grew up around this square.",
+"Y’Barbo’s stone trading house stood near Main and Fredonia. In August 1832 local militia fought Colonel José de las Piedras’s garrison through these streets, and once Piedras withdrew, Mexican troops never again garrisoned East Texas. The stone house was later torn down; its stones live on in the bonus stop."],
+look:"The Battle of Nacogdoches marker beside the visitor center, and the brick paving underfoot.",
+hours:"The visitor center at 200 E. Main has paper maps and brochures.",
+walk:"Next, head east toward Lanana Street."},
+{id:"sterne",n:2,side:"left",short:"Sterne-Hoya House",name:"Sterne-Hoya House",lat:31.600717,lon:-94.650756,era:"Built 1830",
+story:["Adolphus Sterne, a German Jewish immigrant from Cologne, built this dogtrot house in 1830. A merchant, postmaster and later state legislator, he helped pay for the Texas Revolution. It is the oldest building in Nacogdoches still standing where it was built.",
+"Davy Crockett stayed here for two weeks in 1835, and Sam Houston was baptized in the house. The von der Hoya family bought it in the late 1860s, and Charles Hoya’s daughters gave it to the city in 1958. Charles Hoya’s own 1889 house is across the street at 210 S. Lanana."],
+look:"The dogtrot plan: two rooms joined by a breezeway under one roof.",
+hours:"House museum, usually open Wednesday to Saturday, 10 to 4.",
+walk:"Next, walk north up Lanana Street."},
+{id:"oak",n:3,side:"left",short:"Oak Grove Cemetery",name:"Oak Grove Cemetery",lat:31.603293,lon:-94.649732,era:"Established about 1837",
+story:["This was first called the American Cemetery, because Spanish-descended residents and American newcomers were buried apart. Four signers of the Texas Declaration of Independence lie here, among them Thomas J. Rusk, Sam Houston’s secretary of war, and Charles S. Taylor and John S. Roberts.",
+"When the county courthouse went up in 1911, remains from the Old Spanish Cemetery were moved here. Diedrich Rulfs, the German-born architect behind much of the downtown you just walked through, is buried here too."],
+look:"Gray granite 1936 Texas Centennial markers on the graves of revolutionary figures.",
+hours:"Entrance at Lanana and Hospital streets.",
+walk:"Next, keep north on Lanana a short way."},
+{id:"zion",n:4,side:"left",short:"Zion Hill Church",name:"Zion Hill Baptist Church",lat:31.605117,lon:-94.64891,era:"Built 1914",
+story:["Reverend Lawson Reed gathered one of the oldest Black Baptist congregations in Texas here in 1878; its first services were held under a brush arbor. This building at Lanana and Bois d’Arc went up in 1914, the congregation’s third.",
+"Diedrich Rulfs designed it, blending Victorian and Gothic Revival. Merchant John Schmidt sold the land and financed construction. It is the oldest African American structure in Nacogdoches, and after a long restoration it is open as a museum and event space."],
+look:"The 1914 cornerstone near the entrance.",
+hours:"Open as a museum and venue; check hours before visiting.",
+walk:"Next, cross west to North Street."},
+{id:"durst",n:5,side:"up",short:"Durst-Taylor House",name:"Durst-Taylor House",lat:31.605625,lon:-94.654938,era:"About 1830s",
+story:["The Acosta family, who came with the 1779 settlers, owned this lot by 1809. Joseph Durst, the town’s alcalde, bought it in 1827. The house is the second-oldest in Nacogdoches, a Gulf Coast cottage with its porch set in under the roof.",
+"Taylors owned it from 1870 until the city bought and restored it in 1989. The grounds recreate 1840s life with heirloom gardens, a smokehouse, a blacksmith shop and a sugarcane mill. North Street out front was La Calle del Norte, the old road north."],
+look:"The sugarcane mill and the syrup kettle on the grounds.",
+hours:"Free; usually open Wednesday to Saturday, 10 to 4.",
+walk:"Next, head east to Washington Square on Mound Street."},
+{id:"univ",n:6,side:"up",short:"Old University Bldg.",name:"Old University Building",lat:31.606831,lon:-94.65166,era:"Built 1858–59",
+story:["The Republic of Texas chartered Nacogdoches University, and in 1858 its trustees raised this red-brick Greek Revival building on Washington Square. During the Civil War it was a Confederate hospital; afterward it housed the U.S. Army’s East Texas headquarters.",
+"The square passed to the school district in 1904, and the first students of Stephen F. Austin State Teachers College began their studies in this building. The Old Stone Fort stood on the square for a time as well."],
+look:"The two-story portico and the cupola.",
+hours:"Museum; the city lists Tuesday to Saturday afternoons.",
+walk:"Next, cross to the east side of Mound Street."},
+{id:"mound",n:7,side:"down",short:"Ancient Mound",name:"Ancient Mound",lat:31.606601,lon:-94.650612,era:"Caddo, about 1200–1400",
+story:["Mound Street is named for earthen mounds that once lined it from Main Street to King Street, built by Caddo people centuries before the Spanish came. This one is the only one left.",
+"Archaeologists call it the Washington Square Mound Site, and its main use dates to roughly 1200 to 1400. The others were leveled as the town grew. The mound held burials, so treat it as you would a cemetery."],
+look:"The state marker on Mound Street, and the low rise behind it.",
+hours:"Viewable from the street.",
+walk:"That ends the downtown loop. The bonus stop is about a mile north."},
+{id:"fort",n:8,short:"Old Stone Fort",name:"Old Stone Fort Museum",lat:31.619263,lon:-94.64877,bonus:true,era:"Bonus stop · original about 1779–91, rebuilt 1936",
+story:["Gil Y’Barbo’s stone house stood at Main and Fredonia for more than a century. The Gutiérrez–Magee expedition declared Texas free there in 1812, and Piedras quartered his soldiers in it before the 1832 battle.",
+"By the late 1870s it held a saloon and billiard room and had picked up the name “the Old Stone Fort.” After it came down, its stones went into this replica on the SFA campus, which opened as a museum in 1936."],
+look:"The stone walls are from the original 18th-century building.",
+hours:"On the SFA campus at Alumni Drive and Griffith Boulevard; check museum hours.",
+walk:""}
+];
+const SANBORN=[
+{year:1891,src:"sanborn/1891.webp",b:[[31.6004795,-94.655262],[31.6051109,-94.6507596]]},
+{year:1906,src:"sanborn/1906.webp",b:[[31.6004356,-94.6560872],[31.6050196,-94.6514591]]}];
+const KEY="nac-tour-v1",LAT0=31.6045,LON0=-94.652,RAD=30;
+let S={visited:{},over:{},shift:{}},yi=SANBORN.length,opac=.85,pos=null,watch=null,openId=null,walkT=null,view=null,resetArm=0;
+try{const t=JSON.parse(localStorage.getItem(KEY));if(t&&t.visited)S={visited:t.visited||{},over:t.over||{},shift:t.shift||{}}}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const $=i=>document.getElementById(i);
+const rad=d=>d*Math.PI/180,COS=Math.cos(rad(LAT0));
+const ll=s=>S.over[s.id]?{lat:S.over[s.id][0],lon:S.over[s.id][1]}:{lat:s.lat,lon:s.lon};
+const byId=id=>STOPS.find(s=>s.id===id);
+function dist(a,b){const p=rad(b.lat-a.lat),l=rad(b.lon-a.lon);const h=Math.sin(p/2)**2+Math.cos(rad(a.lat))*Math.cos(rad(b.lat))*Math.sin(l/2)**2;return 12742000*Math.asin(Math.sqrt(h))}
+function bearing(a,b){const l=rad(b.lon-a.lon);const y=Math.sin(l)*Math.cos(rad(b.lat));const x=Math.cos(rad(a.lat))*Math.sin(rad(b.lat))-Math.sin(rad(a.lat))*Math.cos(rad(b.lat))*Math.cos(l);return (Math.atan2(y,x)*180/Math.PI+360)%360}
+const DIRS=["north","northeast","east","southeast","south","southwest","west","northwest"];
+const dirName=b=>DIRS[Math.round(b/45)%8];
+const fmt=m=>{const ft=m*3.281;return ft<1000?Math.max(10,Math.round(ft/10)*10)+" ft":(m/1609.34).toFixed(1)+" mi"};
+const xy=p=>({x:(p.lon-LON0)*COS*111320,y:(LAT0-p.lat)*110574});
+const unxy=(x,y)=>({lat:LAT0-y/110574,lon:LON0+x/(COS*111320)});
+const next=()=>STOPS.find(s=>!S.visited[s.id]);
+const dirUrl=s=>{const c=ll(s);return "https://www.google.com/maps/dir/?api=1&travelmode=walking&destination="+c.lat.toFixed(6)+","+c.lon.toFixed(6)};
+const status=t=>{$("gps").textContent=t};
+
+function draw(){
+const svg=$("map"),W=svg.clientWidth,H=svg.clientHeight;if(!W||!H){drawL();return}
+const main=STOPS.filter(s=>!s.bonus).map(s=>xy(ll(s)));
+const xs=main.map(p=>p.x),ys=main.map(p=>p.y);
+const x0=Math.min(...xs)-110,x1=Math.max(...xs)+110,y0=Math.min(...ys)-90,y1=Math.max(...ys)+90;
+const s=Math.min(W/(x1-x0),H/(y1-y0)),ox=(W-(x1-x0)*s)/2-x0*s,oy=(H-(y1-y0)*s)/2-y0*s;
+view={s,ox,oy};
+const P=p=>{const q=xy(p);return [q.x*s+ox,q.y*s+oy]};
+const M=26,clamp=([x,y])=>{const cx=Math.max(M,Math.min(W-M,x)),cy=Math.max(M,Math.min(H-M,y));return [cx,cy,cx!==x||cy!==y]};
+let h="";
+for(let gx=Math.ceil((-ox/s)/100)*100;gx*s+ox<W;gx+=100)h+=`<line class="grid" x1="${(gx*s+ox).toFixed(1)}" y1="0" x2="${(gx*s+ox).toFixed(1)}" y2="${H}"/>`;
+for(let gy=Math.ceil((-oy/s)/100)*100;gy*s+oy<H;gy+=100)h+=`<line class="grid" x1="0" y1="${(gy*s+oy).toFixed(1)}" x2="${W}" y2="${(gy*s+oy).toFixed(1)}"/>`;
+const pts=STOPS.map(st=>clamp(P(ll(st))));
+const mainPts=pts.filter((p,i)=>!STOPS[i].bonus),pstr=a=>a.map(p=>p[0].toFixed(1)+","+p[1].toFixed(1)).join(" ");
+h+=`<polyline class="route" points="${pstr(mainPts)}"/>`;
+STOPS.forEach((st,i)=>{if(st.bonus)h+=`<polyline class="route b" points="${pstr([mainPts[mainPts.length-1],pts[i]])}"/>`});
+const nx=next();
+STOPS.forEach((st,i)=>{const [x,y,off]=pts[i],v=S.visited[st.id];
+let lab=st.short;if(off&&st.bonus)lab+=" · "+fmt(dist(ll(STOPS[6]),ll(st)))+" "+dirName(bearing(ll(STOPS[6]),ll(st)));
+const sd=st.side||(x<W-150?"right":"left"),lx=sd==="right"?x+21:sd==="left"?x-21:x,ly=sd==="up"?y-22:sd==="down"?y+33:y+5;
+h+=`<text class="lbl" x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="${sd==="right"?"start":sd==="left"?"end":"middle"}">${lab}</text>`;
+h+=`<g class="stop${v?" v":""}${nx&&nx.id===st.id?" nx":""}" data-id="${st.id}" transform="translate(${x.toFixed(1)},${y.toFixed(1)})" tabindex="0" role="button" aria-label="${st.n}. ${st.name}"><circle r="15"/><text dy="5">${v?"✓":st.n}</text></g>`});
+if(pos){const [x,y,off]=clamp(P(pos));
+if(off){const c={lat:LAT0,lon:LON0};h+=`<circle class="you" cx="${x}" cy="${y}" r="8"/><text class="far" x="${x}" y="${y<H/2?y+26:y-14}" text-anchor="middle">You: ${fmt(dist(c,pos))} away</text>`}
+else{if(pos.acc)h+=`<circle class="acc" cx="${x}" cy="${y}" r="${Math.max(10,pos.acc*s).toFixed(1)}"/>`;h+=`<circle class="you" cx="${x}" cy="${y}" r="8"/>`}}
+svg.innerHTML=h;drawL()}
+
+let LM=null,real=false;const LY={pins:{}};
+function initL(){if(!window.L)return;
+try{LM=L.map("lmap",{zoomSnap:0.5,tap:true});
+const t=L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors'}).addTo(LM);
+let ok=0,bad=0;
+t.on("tileload",()=>{ok++;if(!real){real=true;showMode();$("mnote").textContent="Lines join stops as the crow flies; use Walking directions for turn-by-turn. Not on site? Tap the map to stand there.";LM.invalidateSize();drawL()}});
+t.on("tileerror",()=>{bad++});
+fitL();
+LM.on("click",e=>{if(e.originalEvent&&e.originalEvent.target.closest&&e.originalEvent.target.closest(".leaflet-marker-icon"))return;tapAt({lat:e.latlng.lat,lon:e.latlng.lng})});
+LY.route=L.polyline([],{className:"lroute",weight:4,opacity:.6,interactive:false}).addTo(LM);
+LY.bonus=L.polyline([],{className:"lroute",weight:4,opacity:.5,dashArray:"3 9",interactive:false}).addTo(LM);
+LY.acc=L.circle([LAT0,LON0],{radius:1,className:"lacc",weight:1,fillOpacity:.15,opacity:.3,interactive:false});
+LY.you=L.circleMarker([LAT0,LON0],{radius:8,className:"lyou",weight:3,fillOpacity:1,interactive:false});
+LY.sanb=SANBORN.map(sb=>L.imageOverlay(sb.src,shifted(sb),{opacity:opac,className:"sanb",interactive:false,attribution:"Sanborn Map Co. "+sb.year+", UT Libraries"}));
+STOPS.forEach(st=>{const m=L.marker([st.lat,st.lon],{keyboard:true,title:st.n+". "+st.name}).addTo(LM);
+const dir=st.side==="up"?"top":st.side==="down"?"bottom":st.side==="left"?"left":"right";
+m.bindTooltip(st.short,{permanent:true,direction:dir,offset:dir==="right"?[14,0]:dir==="left"?[-14,0]:dir==="top"?[0,-14]:[0,14],className:"ltip"});
+m.on("click",()=>openStop(st.id));LY.pins[st.id]=m});
+}catch(e){LM=null}}
+function shifted(sb){const d=S.shift[sb.year]||[0,0],la=d[1]/110574,lo=d[0]/(111320*COS);return [[sb.b[0][0]+la,sb.b[0][1]+lo],[sb.b[1][0]+la,sb.b[1][1]+lo]]}
+function showMode(){const on=!!LM&&(real||yi<SANBORN.length);const was=$("mbox").classList.contains("real");$("mbox").classList.toggle("real",on);if(on&&!was&&LM)LM.invalidateSize()}
+function then(){const sb=SANBORN[yi];$("yrl").textContent=sb?sb.year:"Today";$("op").disabled=!sb;
+if(LM){LY.sanb.forEach((o,i)=>{if(i===yi){o.setBounds(L.latLngBounds(shifted(SANBORN[i]))).setOpacity(opac);if(!LM.hasLayer(o)){o.addTo(LM);LY.route.bringToFront();LY.bonus.bringToFront()}}else o.remove()})}
+showMode();const d=sb&&(S.shift[sb.year]||[0,0]);$("nmsg").textContent=sb?`${sb.year} sheet moved ${Math.abs(d[0])} m ${d[0]<0?"west":"east"}, ${Math.abs(d[1])} m ${d[1]<0?"south":"north"}.`:"Set the Then slider to a year first.";
+document.querySelectorAll("[data-nud],#nreset").forEach(b=>b.disabled=!sb)}
+function fitL(){if(!LM)return;const b=L.latLngBounds(STOPS.filter(s=>!s.bonus).map(s=>{const c=ll(s);return [c.lat,c.lon]}));LM.fitBounds(b,{padding:[36,36]})}
+function drawL(){if(!LM)return;const nx=next();
+STOPS.forEach(st=>{const m=LY.pins[st.id],c=ll(st),v=S.visited[st.id];m.setLatLng([c.lat,c.lon]);
+m.setIcon(L.divIcon({className:"",iconSize:[30,30],iconAnchor:[15,15],html:`<div class="lpin${v?" v":""}${nx&&nx.id===st.id?" nx":""}">${v?"✓":st.n}</div>`}))});
+const main=STOPS.filter(s=>!s.bonus).map(s=>{const c=ll(s);return [c.lat,c.lon]});LY.route.setLatLngs(main);
+const b=STOPS.find(s=>s.bonus);if(b){const c=ll(b);LY.bonus.setLatLngs([main[main.length-1],[c.lat,c.lon]])}
+if(pos){LY.you.setLatLng([pos.lat,pos.lon]).addTo(LM);LY.acc.setLatLng([pos.lat,pos.lon]).setRadius(Math.max(5,pos.acc||5)).addTo(LM);if(pos.src==="gps"&&real&&!LM.getBounds().contains([pos.lat,pos.lon]))LM.panTo([pos.lat,pos.lon])}else{LY.you.remove();LY.acc.remove()}}
+function render(){
+const nv=STOPS.filter(s=>S.visited[s.id]).length,nx=next();
+let h="";
+if(!nx){h=`<p class="k">Tour complete</p><h2>You walked the oldest town.</h2><p>All ${STOPS.length} stops visited. Tap any stop on the map to read it again.</p>`}
+else{const c=ll(nx);
+h=`<p class="k">Next stop · ${nx.n} of ${STOPS.length}${nx.bonus?" · bonus":""}</p><h2>${nx.name}</h2>`;
+if(pos){const d=dist(pos,c),b=bearing(pos,c);h+=`<p class="dir"><svg viewBox="-12 -12 24 24" aria-hidden="true"><path d="M0-11L8 9L0 4L-8 9Z" transform="rotate(${b.toFixed(0)})"/></svg>${fmt(d)} ${dirName(b)}</p>`}
+else h+=`<p class="dir" style="font-size:16px;font-weight:400;color:var(--mute)">Turn on your location, or tap the map to stand somewhere, to see how far it is.</p>`;
+h+=`<div class="row"><button data-open="${nx.id}">About this stop</button><a class="btn ghost" href="${dirUrl(nx)}" target="_blank" rel="noopener">Walking directions</a><button class="ghost" data-mark="${nx.id}">I’m here</button></div>`}
+h+=`<div class="bar"><i style="width:${(nv/STOPS.length*100).toFixed(0)}%"></i></div><p id="prog">${nv} of ${STOPS.length} visited</p>`;
+$("next").innerHTML=h;
+$("stops").innerHTML=STOPS.map(st=>`<li class="${S.visited[st.id]?"v":""}"><button data-open="${st.id}"><span class="n">${S.visited[st.id]?"✓":st.n}</span><span class="t"><b>${st.name}</b><span>${st.era}</span></span><span class="d">${pos?fmt(dist(pos,ll(st))):""}</span></button></li>`).join("");
+$("bjson").value=JSON.stringify({sanborn_shift_m:S.shift,stops:STOPS.map(st=>{const c=ll(st),o=S.over[st.id];return o?{id:st.id,lat:+c.lat.toFixed(6),lon:+c.lon.toFixed(6),accuracy_m:o[2],pinned:true}:{id:st.id,lat:c.lat,lon:c.lon}})},null,1);
+$("pin").disabled=!pos;then();
+if(!$("bmsg").textContent)$("bmsg").textContent=pos?"":"Pinning needs your location (or a tap on the map, for testing).";
+draw()}
+
+function openStop(id){const st=byId(id);if(!st)return;openId=id;const c=ll(st),v=S.visited[id];
+let h=`<p class="era">${st.n}. ${st.era}</p><h2 id="ct">${st.name}</h2>`;
+if(pos&&dist(pos,c)<=RAD+Math.min(pos.acc||0,25))h+=`<p class="arr">You’re here.</p>`;
+h+=st.story.map(p=>`<p>${p}</p>`).join("")+`<p class="look"><b>Look for:</b> ${st.look}</p><p class="small">${st.hours}${st.walk?" "+st.walk:""}</p>`;
+h+=`<div class="row"><button id="close">Close</button><a class="btn ghost" href="${dirUrl(st)}" target="_blank" rel="noopener">Walking directions</a><button class="ghost" data-mark="${id}">${v?"Mark not visited":"Mark visited"}</button></div>`;
+$("card").innerHTML=h;$("sheet").classList.add("on");$("close").focus()}
+function closeStop(){openId=null;$("sheet").classList.remove("on")}
+
+function visit(id,auto){if(S.visited[id])return;S.visited[id]=Date.now();save();
+if(auto){try{navigator.vibrate&&navigator.vibrate(200)}catch(e){}openStop(id)}}
+function check(){if(!pos)return;let best=null,bd=1e9;
+for(const st of STOPS){if(S.visited[st.id])continue;const d=dist(pos,ll(st));if(d<=RAD+Math.min(pos.acc||0,25)&&d<bd){bd=d;best=st}}
+if(best)visit(best.id,true)}
+
+function setPos(p){pos=p;check();render()}
+function startGPS(){
+if(!("geolocation" in navigator)){status("This browser can’t share location. Tap the map to stand somewhere.");return}
+status("Asking for your location…");
+try{if(watch!==null)navigator.geolocation.clearWatch(watch);
+watch=navigator.geolocation.watchPosition(p=>{stopWalk();const c=p.coords,np={lat:c.latitude,lon:c.longitude,acc:c.accuracy,src:"gps"};
+const away=dist({lat:LAT0,lon:LON0},np);
+status(away>5000?`Location on. You’re ${fmt(away)} from downtown Nacogdoches.`:`Location on · accurate to about ${fmt(c.accuracy)}${c.accuracy>60?" (weak signal; try open sky)":""}`);setPos(np)},
+e=>{watch=null;status(e.code===1?"Location is blocked on this page. Hosted on its own site, the tour will ask your phone for permission. For now, tap the map to stand somewhere.":"No location fix yet. Step outside or try again; meanwhile, tap the map.")},
+{enableHighAccuracy:true,maximumAge:5000,timeout:20000})}catch(e){status("Location isn’t available here. Tap the map to stand somewhere.")}}
+
+function stopWalk(){if(walkT){clearInterval(walkT);walkT=null;$("walk").textContent="Simulate the walk"}}
+function startWalk(){if(watch!==null){navigator.geolocation.clearWatch(watch);watch=null}
+if(!next()){status("Every stop is visited. Use Start over to walk it again.");return}
+if(!pos||pos.src!=="sim"){const c=ll(STOPS[0]);pos={lat:c.lat+0.0012,lon:c.lon-0.0012,acc:8,src:"sim"}}
+$("walk").textContent="Stop simulation";status("Simulating a walk, fast-forward.");
+walkT=setInterval(()=>{if(openId)return;const nx=next();if(!nx){stopWalk();status("Simulated walk finished.");return}
+const c=ll(nx),d=dist(pos,c),step=9;
+if(d<=step){setPos({lat:c.lat,lon:c.lon,acc:8,src:"sim"});return}
+const f=step/d;setPos({lat:pos.lat+(c.lat-pos.lat)*f,lon:pos.lon+(c.lon-pos.lon)*f,acc:8,src:"sim"})},120)}
+
+$("go").addEventListener("click",()=>{stopWalk();startGPS()});
+$("walk").addEventListener("click",()=>walkT?stopWalk():startWalk());
+$("map").addEventListener("click",e=>{const g=e.target.closest(".stop");if(g){openStop(g.dataset.id);return}
+if(!view)return;const r=$("map").getBoundingClientRect();tapAt(unxy((e.clientX-r.left-view.ox)/view.s,(e.clientY-r.top-view.oy)/view.s))});
+function tapAt(p){if(watch!==null){status("Location is on, so taps don’t move you. Reload the page to go back to tapping.");return}
+stopWalk();status("Pretend position set by tap.");setPos({lat:p.lat,lon:p.lon,acc:8,src:"sim"})}
+$("map").addEventListener("keydown",e=>{const g=e.target.closest&&e.target.closest(".stop");if(g&&(e.key==="Enter"||e.key===" ")){e.preventDefault();openStop(g.dataset.id)}});
+document.addEventListener("click",e=>{const o=e.target.closest("[data-open]"),m=e.target.closest("[data-mark]");
+if(o)openStop(o.dataset.open);
+if(m){const id=m.dataset.mark;if(S.visited[id]){delete S.visited[id];save()}else visit(id,false);if(openId)openStop(id);render()}
+if(e.target.id==="close"||e.target.id==="sheet")closeStop()});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&openId)closeStop()});
+$("reset").addEventListener("click",()=>{if(Date.now()-resetArm<4000){S.visited={};save();resetArm=0;$("reset").textContent="Start over";stopWalk();render()}else{resetArm=Date.now();$("reset").textContent="Tap again to clear progress";setTimeout(()=>{$("reset").textContent="Start over"},4000)}});
+$("bstop").innerHTML=STOPS.map(s=>`<option value="${s.id}">${s.n}. ${s.name}</option>`).join("");
+$("pin").addEventListener("click",()=>{if(!pos)return;const id=$("bstop").value;S.over[id]=[+pos.lat.toFixed(6),+pos.lon.toFixed(6),Math.round(pos.acc||0)];save();
+$("bmsg").textContent=`Pinned ${byId(id).name} here${pos.src==="sim"?" (from a map tap, so only a test)":", accurate to about "+fmt(pos.acc)}.`;render()});
+$("unpin").addEventListener("click",()=>{S.over={};save();$("bmsg").textContent="Back to the built-in locations.";render()});
+$("copy").addEventListener("click",async()=>{const t=$("bjson");try{await navigator.clipboard.writeText(t.value);$("bmsg").textContent="Copied. Paste it into a message to send it back."}catch(e){t.select();$("bmsg").textContent="Copying was blocked; the text is selected, so copy it by hand."}});
+
+let tot=0;const ms=STOPS.filter(s=>!s.bonus);for(let i=1;i<ms.length;i++)tot+=dist(ll(ms[i-1]),ll(ms[i]));
+$("sum").textContent=`${ms.length} stops in about ${(tot*1.3/1609.34).toFixed(1)} miles, plus a bonus stop`;
+$("yr").max=SANBORN.length;$("yr").value=yi;
+$("ticks").innerHTML=SANBORN.map(x=>`<span>${x.year}</span>`).join("")+"<span>Today</span>";
+$("yr").addEventListener("input",()=>{const was=yi;yi=+$("yr").value;then();if(LM&&yi<SANBORN.length&&(was===SANBORN.length||!LM.getBounds().intersects(L.latLngBounds(shifted(SANBORN[yi])))))LM.fitBounds(shifted(SANBORN[yi]),{padding:[8,8]});if(LM&&yi===SANBORN.length&&was<SANBORN.length)fitL()});
+$("op").addEventListener("input",()=>{opac=$("op").value/100;$("opl").textContent=$("op").value+"%";then()});
+document.addEventListener("click",e=>{const b=e.target.closest("[data-nud]");if(b&&SANBORN[yi]){const y=SANBORN[yi].year,[dx,dy]=b.dataset.nud.split(",").map(Number),k=$("big").checked?5:1,d=S.shift[y]||[0,0];S.shift[y]=[d[0]+dx*k,d[1]+dy*k];save();render()}
+if(e.target.id==="nreset"&&SANBORN[yi]){delete S.shift[SANBORN[yi].year];save();render()}});
+initL();
+const lObs=new ResizeObserver(()=>{if(LM)LM.invalidateSize()});lObs.observe($("lmap"));
+const mapObs=new ResizeObserver(draw);mapObs.observe($("map"));
+const boot=d=>{if(d&&d.S)S=Object.assign({visited:{},over:{},shift:{}},d.S);if(d&&d.yi!=null){yi=d.yi;$("yr").value=yi}if(d&&d.opac){opac=d.opac;$("op").value=opac*100;$("opl").textContent=Math.round(opac*100)+"%"}if(d&&d.pos)pos=d.pos;render();if(d&&d.openId)openStop(d.openId)};
+const hot=window.claude&&window.claude.hot;
+if(hot&&hot.snapshot)hot.snapshot(()=>({S,yi,opac,pos:pos&&pos.src==="sim"?pos:null,openId}));
+if(hot&&hot.ready)hot.ready(boot);else boot(hot&&hot.data||{});
+}
+</script>
+</body>
+</html>
