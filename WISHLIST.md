@@ -53,4 +53,4 @@ Ideas for Walk the Oldest Town, roughly in the order they'd make sense to do. Do
 - [x] Seven-stop downtown loop with GPS check-in, walk simulator and Tour builder
 - [x] OpenStreetMap street map
 - [x] Then slider with the 1891 and 1906 Sanborn sheets, fade and alignment nudge
-- [x] "Around town" places: hotel, brewery, winery, restaurants, depot, gallery and ten murals (checked December 2026)
+- [x] "Around town" places: hotel, brewery, winery, restaurants, Aperitivo, Dilly Dally, depot, gallery and ten murals (checked December 2026)
