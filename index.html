@@ -129,7 +129,8 @@ main{max-width:1240px;margin:0 auto;padding:16px;display:grid;gap:16px}
 #around .sub{font-size:14px;color:var(--mute);margin:0 0 10px}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}
 .chips button{min-height:36px;padding:0 12px;font-size:14px;border-radius:18px;background:transparent;color:var(--ink);border:1px solid var(--line)}
-.chips button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.chips button{gap:6px}.chips button[aria-pressed=false]{opacity:.55;text-decoration:line-through}.chips button[aria-pressed=false] .dot{background:transparent}
+.chips button[aria-pressed=true]{border-color:var(--ink);font-weight:600}
 #places{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
 #places li{border-bottom:1px solid var(--line)}
 #places button{all:unset;box-sizing:border-box;display:grid;grid-template-columns:18px minmax(0,1fr) auto;gap:10px;align-items:center;width:100%;min-height:52px;padding:8px 2px;cursor:pointer}
@@ -150,8 +151,8 @@ main{max-width:1240px;margin:0 auto;padding:16px;display:grid;gap:16px}
 
 <section id="around">
 <h3>Around town</h3>
-<p class="sub">Places to eat, stay and look around, all checked as open in December 2026.</p>
-<div class="chips" id="chips" role="group" aria-label="Filter places"></div>
+<p class="sub">Places to eat, stay and look around, all checked as open in December 2026. Tap a category to hide or show it.</p>
+<div class="chips" id="chips" role="group" aria-label="Show or hide each kind of place"></div>
 <ul id="places"></ul>
 <label id="showp"><input type="checkbox" id="pshow" checked> Show these on the map</label>
 </section>
@@ -253,6 +254,7 @@ walk:""}
 ];
 const CATS={eat:"Eat & drink",stay:"Stay",art:"Museums & art",mural:"Murals"};
 const CHECKED="Checked December 2026";
+const catOn=c=>!(S.hide&&S.hide[c]);
 const PLACES=[
 {id:"fredonia",cat:"stay",name:"The Fredonia Hotel",addr:"200 N. Fredonia St.",lat:31.604435,lon:-94.653638,
 blurb:["Townspeople bought shares to build this hotel, which opened on April 1, 1955, and even got to pick its name. A four-year-old’s suggestion won: Fredonia, after the 1826 Fredonia Rebellion. A major renovation brought back its mid-century look, down to the original kidney-shaped pool.","There are restaurants and a bar inside, so it’s a good place to stop for a meal even if you aren’t staying."],
@@ -286,8 +288,8 @@ const SANBORN=[
 {year:1891,src:"sanborn/1891.webp",b:[[31.6004795,-94.655262],[31.6051109,-94.6507596]]},
 {year:1906,src:"sanborn/1906.webp",b:[[31.6004356,-94.6560872],[31.6050196,-94.6514591]]}];
 const KEY="nac-tour-v1",LAT0=31.6045,LON0=-94.652,RAD=30;
-let S={visited:{},over:{},shift:{}},yi=SANBORN.length,opac=.85,pcat="all",pshow=true,pos=null,watch=null,openId=null,walkT=null,view=null,resetArm=0;
-try{const t=JSON.parse(localStorage.getItem(KEY));if(t&&t.visited)S={visited:t.visited||{},over:t.over||{},shift:t.shift||{}}}catch(e){}
+let S={visited:{},over:{},shift:{},hide:{}},yi=SANBORN.length,opac=.85,pshow=true,pos=null,watch=null,openId=null,walkT=null,view=null,resetArm=0;
+try{const t=JSON.parse(localStorage.getItem(KEY));if(t&&t.visited)S={visited:t.visited||{},over:t.over||{},shift:t.shift||{},hide:t.hide||{}}}catch(e){}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 const $=i=>document.getElementById(i);
 const rad=d=>d*Math.PI/180,COS=Math.cos(rad(LAT0));
@@ -320,7 +322,7 @@ const pts=STOPS.map(st=>clamp(P(ll(st))));
 const mainPts=pts.filter((p,i)=>!STOPS[i].bonus),pstr=a=>a.map(p=>p[0].toFixed(1)+","+p[1].toFixed(1)).join(" ");
 h+=`<polyline class="route" points="${pstr(mainPts)}"/>`;
 STOPS.forEach((st,i)=>{if(st.bonus)h+=`<polyline class="route b" points="${pstr([mainPts[mainPts.length-1],pts[i]])}"/>`});
-if(pshow)PLACES.forEach(pl=>{if(pcat!=="all"&&pcat!==pl.cat)return;const [x,y]=P(pl);if(x<0||y<0||x>W||y>H)return;h+=`<rect class="pdot c-${pl.cat}" data-pid="${pl.id}" x="${(x-7).toFixed(1)}" y="${(y-7).toFixed(1)}" width="14" height="14" rx="4"/>`});
+if(pshow)PLACES.forEach(pl=>{if(!catOn(pl.cat))return;const [x,y]=P(pl);if(x<0||y<0||x>W||y>H)return;h+=`<rect class="pdot c-${pl.cat}" data-pid="${pl.id}" x="${(x-7).toFixed(1)}" y="${(y-7).toFixed(1)}" width="14" height="14" rx="4"/>`});
 const nx=next();
 STOPS.forEach((st,i)=>{const [x,y,off]=pts[i],v=S.visited[st.id];
 let lab=st.short;if(off&&st.bonus)lab+=" · "+fmt(dist(ll(STOPS[6]),ll(st)))+" "+dirName(bearing(ll(STOPS[6]),ll(st)));
@@ -364,7 +366,7 @@ function fitL(){if(!LM)return;const b=L.latLngBounds(STOPS.filter(s=>!s.bonus).m
 function drawL(){if(!LM)return;const nx=next();
 STOPS.forEach(st=>{const m=LY.pins[st.id],c=ll(st),v=S.visited[st.id];m.setLatLng([c.lat,c.lon]);
 m.setIcon(L.divIcon({className:"",iconSize:[30,30],iconAnchor:[15,15],html:`<div class="lpin${v?" v":""}${nx&&nx.id===st.id?" nx":""}">${v?"✓":st.n}</div>`}))});
-PLACES.forEach(pl=>{const m=LY.pp[pl.id],on=pshow&&(pcat==="all"||pcat===pl.cat);if(on&&!LY.places.hasLayer(m))LY.places.addLayer(m);if(!on&&LY.places.hasLayer(m))LY.places.removeLayer(m)});
+PLACES.forEach(pl=>{const m=LY.pp[pl.id],on=pshow&&catOn(pl.cat);if(on&&!LY.places.hasLayer(m))LY.places.addLayer(m);if(!on&&LY.places.hasLayer(m))LY.places.removeLayer(m)});
 const main=STOPS.filter(s=>!s.bonus).map(s=>{const c=ll(s);return [c.lat,c.lon]});LY.route.setLatLngs(main);
 const b=STOPS.find(s=>s.bonus);if(b){const c=ll(b);LY.bonus.setLatLngs([main[main.length-1],[c.lat,c.lon]])}
 if(pos){LY.you.setLatLng([pos.lat,pos.lon]).addTo(LM);LY.acc.setLatLng([pos.lat,pos.lon]).setRadius(Math.max(5,pos.acc||5)).addTo(LM);if(pos.src==="gps"&&real&&!LM.getBounds().contains([pos.lat,pos.lon]))LM.panTo([pos.lat,pos.lon])}else{LY.you.remove();LY.acc.remove()}}
@@ -380,8 +382,8 @@ h+=`<div class="row"><button data-open="${nx.id}">About this stop</button><a cla
 h+=`<div class="bar"><i style="width:${(nv/STOPS.length*100).toFixed(0)}%"></i></div><p id="prog">${nv} of ${STOPS.length} visited</p>`;
 $("next").innerHTML=h;
 $("stops").innerHTML=STOPS.map(st=>`<li class="${S.visited[st.id]?"v":""}"><button data-open="${st.id}"><span class="n">${S.visited[st.id]?"✓":st.n}</span><span class="t"><b>${st.name}</b><span>${st.era}</span></span><span class="d">${pos?fmt(dist(pos,ll(st))):""}</span></button></li>`).join("");
-$("chips").innerHTML=[["all","All"],...Object.entries(CATS)].map(([k,v])=>`<button data-cat="${k}" aria-pressed="${pcat===k}">${v}</button>`).join("");
-$("places").innerHTML=PLACES.filter(pl=>pcat==="all"||pl.cat===pcat).map(pl=>({pl,d:pos?dist(pos,pl):null})).sort((a,b)=>a.d===null?0:a.d-b.d).map(({pl,d})=>`<li><button data-place="${pl.id}"><span class="dot c-${pl.cat}"></span><span class="t"><b>${pl.name}</b><span>${CATS[pl.cat]} · ${pl.addr}</span></span><span class="d">${d!==null?fmt(d):""}</span></button></li>`).join("");
+$("chips").innerHTML=Object.entries(CATS).map(([k,v])=>`<button data-cat="${k}" aria-pressed="${catOn(k)}"><span class="dot c-${k}"></span>${v}</button>`).join("");
+const shown=PLACES.filter(pl=>catOn(pl.cat));$("places").innerHTML=(shown.length?"":`<li style="padding:12px 2px;color:var(--mute)">Every category is switched off. Tap one above to show it.</li>`)+shown.map(pl=>({pl,d:pos?dist(pos,pl):null})).sort((a,b)=>a.d===null?0:a.d-b.d).map(({pl,d})=>`<li><button data-place="${pl.id}"><span class="dot c-${pl.cat}"></span><span class="t"><b>${pl.name}</b><span>${CATS[pl.cat]} · ${pl.addr}</span></span><span class="d">${d!==null?fmt(d):""}</span></button></li>`).join("");
 $("bjson").value=JSON.stringify({sanborn_shift_m:S.shift,stops:STOPS.map(st=>{const c=ll(st),o=S.over[st.id];return o?{id:st.id,lat:+c.lat.toFixed(6),lon:+c.lon.toFixed(6),accuracy_m:o[2],pinned:true}:{id:st.id,lat:c.lat,lon:c.lon}})},null,1);
 $("pin").disabled=!pos;then();
 if(!$("bmsg").textContent)$("bmsg").textContent=pos?"":"Pinning needs your location (or a tap on the map, for testing).";
@@ -438,7 +440,7 @@ function tapAt(p){if(watch!==null){status("Location is on, so taps don’t move 
 stopWalk();status("Pretend position set by tap.");setPos({lat:p.lat,lon:p.lon,acc:8,src:"sim"})}
 $("map").addEventListener("keydown",e=>{const g=e.target.closest&&e.target.closest(".stop");if(g&&(e.key==="Enter"||e.key===" ")){e.preventDefault();openStop(g.dataset.id)}});
 document.addEventListener("click",e=>{const pb=e.target.closest("[data-place]");if(pb){openPlace(pb.dataset.place);return}
-const cb=e.target.closest("[data-cat]");if(cb){pcat=cb.dataset.cat;render();return}
+const cb=e.target.closest("[data-cat]");if(cb){const c=cb.dataset.cat;S.hide=S.hide||{};if(S.hide[c])delete S.hide[c];else S.hide[c]=1;save();render();return}
 const o=e.target.closest("[data-open]"),m=e.target.closest("[data-mark]");
 if(o)openStop(o.dataset.open);
 if(m){const id=m.dataset.mark;if(S.visited[id]){delete S.visited[id];save()}else visit(id,false);if(openId)openStop(id);render()}
@@ -463,7 +465,7 @@ if(e.target.id==="nreset"&&SANBORN[yi]){delete S.shift[SANBORN[yi].year];save();
 initL();
 const lObs=new ResizeObserver(()=>{if(LM)LM.invalidateSize()});lObs.observe($("lmap"));
 const mapObs=new ResizeObserver(draw);mapObs.observe($("map"));
-const boot=d=>{if(d&&d.S)S=Object.assign({visited:{},over:{},shift:{}},d.S);if(d&&d.yi!=null){yi=d.yi;$("yr").value=yi}if(d&&d.opac){opac=d.opac;$("op").value=opac*100;$("opl").textContent=Math.round(opac*100)+"%"}if(d&&d.pos)pos=d.pos;render();if(d&&d.openId){if(String(d.openId).startsWith("p:"))openPlace(d.openId.slice(2));else openStop(d.openId)}};
+const boot=d=>{if(d&&d.S)S=Object.assign({visited:{},over:{},shift:{},hide:{}},d.S);if(d&&d.yi!=null){yi=d.yi;$("yr").value=yi}if(d&&d.opac){opac=d.opac;$("op").value=opac*100;$("opl").textContent=Math.round(opac*100)+"%"}if(d&&d.pos)pos=d.pos;render();if(d&&d.openId){if(String(d.openId).startsWith("p:"))openPlace(d.openId.slice(2));else openStop(d.openId)}};
 const hot=window.claude&&window.claude.hot;
 if(hot&&hot.snapshot)hot.snapshot(()=>({S,yi,opac,pos:pos&&pos.src==="sim"?pos:null,openId}));
 if(hot&&hot.ready)hot.ready(boot);else boot(hot&&hot.data||{});
