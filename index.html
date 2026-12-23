@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Walk the Oldest Town</title>
-<meta name="claude:search" content="A phone walking tour of historic downtown Nacogdoches, Texas. A map shows numbered stops, your position, and the next stop's distance and direction; arriving at a stop opens its history. A then-and-now slider lays historic Sanborn fire insurance maps over the streets. Works like an audio-guide or geocaching app, with a walk simulator and a builder for pinning stops and aligning old maps.">
+<meta name="claude:search" content="A phone walking tour of historic downtown Nacogdoches, Texas. A map shows numbered stops, your position, and the next stop's distance and direction; arriving at a stop opens its history. Pins mark places to eat, stay and see murals. A then-and-now slider lays historic Sanborn fire insurance maps over the streets. Works like an audio-guide or geocaching app, with a walk simulator and a builder for pinning stops and aligning old maps.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;600&display=swap">
@@ -63,6 +63,7 @@ main{max-width:1240px;margin:0 auto;padding:16px;display:grid;gap:16px}
 #map .stop.v text{fill:#fff}
 #map .stop.nx circle{fill:var(--brick);stroke-width:5}
 #map .stop.nx text{fill:#fff}
+#map .pdot{stroke:#fff;stroke-width:2;cursor:pointer}#map .pdot.c-eat{fill:#c98a12}#map .pdot.c-stay{fill:#1f6f8b}#map .pdot.c-art{fill:var(--pine)}#map .pdot.c-mural{fill:#b8456d}
 #map .lbl{fill:var(--ink);font:600 13px Barlow,sans-serif;paint-order:stroke;stroke:var(--ground);stroke-width:4px}
 #map .acc{fill:var(--you);opacity:.15}
 #map .you{fill:var(--you);stroke:#fff;stroke-width:3}
@@ -124,11 +125,35 @@ main{max-width:1240px;margin:0 auto;padding:16px;display:grid;gap:16px}
 #stops .t b{display:block;font-weight:600}
 #stops .t span,#stops .d{font-size:14px;color:var(--mute)}
 #reset{margin-top:12px}
+#around h3{font-size:24px;margin:0 0 4px}
+#around .sub{font-size:14px;color:var(--mute);margin:0 0 10px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}
+.chips button{min-height:36px;padding:0 12px;font-size:14px;border-radius:18px;background:transparent;color:var(--ink);border:1px solid var(--line)}
+.chips button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+#places{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+#places li{border-bottom:1px solid var(--line)}
+#places button{all:unset;box-sizing:border-box;display:grid;grid-template-columns:18px minmax(0,1fr) auto;gap:10px;align-items:center;width:100%;min-height:52px;padding:8px 2px;cursor:pointer}
+#places button:focus-visible{outline:3px solid var(--you)}
+#places .t b{display:block;font-weight:600}
+#places .t span,#places .d{font-size:14px;color:var(--mute)}
+.dot{width:14px;height:14px;border-radius:4px;border:2px solid #fff;box-shadow:0 0 0 1px rgb(0 0 0/.25)}
+.c-eat{background:#c98a12}.c-stay{background:#1f6f8b}.c-art{background:var(--pine)}.c-mural{background:#b8456d}
+.ppin{width:18px;height:18px;border-radius:5px;border:2px solid #fff;box-shadow:0 1px 3px rgb(0 0 0/.4)}
+#showp{margin:10px 0 0;font-size:15px;display:flex;align-items:center;gap:8px;min-height:44px}
+#showp input{width:20px;height:20px;accent-color:var(--brick)}
 </style>
 <section id="list">
 <h3>All stops</h3>
 <ul id="stops"></ul>
 <button id="reset" class="ghost">Start over</button>
+</section>
+
+<section id="around">
+<h3>Around town</h3>
+<p class="sub">Places to eat, stay and look around, all checked as open in December 2026.</p>
+<div class="chips" id="chips" role="group" aria-label="Filter places"></div>
+<ul id="places"></ul>
+<label id="showp"><input type="checkbox" id="pshow" checked> Show these on the map</label>
 </section>
 
 <style>
@@ -226,11 +251,42 @@ look:"The stone walls are from the original 18th-century building.",
 hours:"On the SFA campus at Alumni Drive and Griffith Boulevard; check museum hours.",
 walk:""}
 ];
+const CATS={eat:"Eat & drink",stay:"Stay",art:"Museums & art",mural:"Murals"};
+const CHECKED="Checked December 2026";
+const PLACES=[
+{id:"fredonia",cat:"stay",name:"The Fredonia Hotel",addr:"200 N. Fredonia St.",lat:31.604435,lon:-94.653638,
+blurb:["Townspeople bought shares to build this hotel, which opened on April 1, 1955, and even got to pick its name. A four-year-old’s suggestion won: Fredonia, after the 1826 Fredonia Rebellion. A major renovation brought back its mid-century look, down to the original kidney-shaped pool.","There are restaurants and a bar inside, so it’s a good place to stop for a meal even if you aren’t staying."],
+hours:"Open; taking bookings."},
+{id:"brewery",cat:"eat",name:"Fredonia Brewery",addr:"138 N. Mound St.",lat:31.602875,lon:-94.652061,
+blurb:["It opened in 2017 as the town’s first brewery since the 1850s. The bar top is black walnut from a lightning-struck tree in the county, and a wall of more than 2,400 beer cans, collected since 1959, sits behind glass in the taproom.","Kid- and dog-friendly, with a covered patio, a beer garden and food trucks."],
+hours:"Visit Nacogdoches lists Wednesday and Thursday 5–9, Friday 4–9, Saturday noon–10 and Sunday noon–5. Other listings differ slightly, so check before you go."},
+{id:"winery",cat:"eat",name:"Red House Winery",addr:"108 E. Pilar St.",lat:31.602952,lon:-94.65634,
+blurb:["A tasting room for Texas wines in a 1920s house downtown, open since 2018, with porch seating and food trucks some days. The Our Lady of Pilar mural is here."],
+hours:"Closed Sundays. Published weekday hours differ between listings, so check before you go."},
+{id:"grocery",cat:"eat",name:"Auntie Pasta’s & Clear Springs",addr:"211 Old Tyler Rd.",lat:31.608149,lon:-94.659437,
+blurb:["Two restaurants share an old brick wholesale-grocery warehouse beside the railroad tracks: Italian at Auntie Pasta’s, and catfish and onion rings at Clear Springs."],
+hours:"Both open daily for lunch and dinner: Auntie Pasta’s 11–9 (10 on Friday and Saturday), Clear Springs 11–9."},
+{id:"depot",cat:"art",name:"Nacogdoches Railroad Depot",addr:"101 Old Tyler Rd. (500 W. Main St.)",lat:31.604949,lon:-94.659018,
+blurb:["Southern Pacific built this brick depot in 1911, after lightning burned the wooden one. It was built as a segregated station, and passenger trains stopped calling in 1954.","Today it’s a small free museum of the railroad, its passengers and the people who worked it."],
+hours:"Thursday to Saturday, 10–4. Free."},
+{id:"cole",cat:"art",name:"Cole Art Center @ The Old Opera House",addr:"329 E. Main St.",lat:31.60285,lon:-94.65407,
+blurb:["SFA’s downtown gallery fills a restored 1880s opera house with changing exhibitions on two floors. Admission is free, and it also hosts a free film series."],
+hours:"Tuesday to Sunday, noon–5. Closed Mondays."},
+{id:"m-garden",cat:"mural",name:"Garden Capital of Texas mural",addr:"111 E. Main St. (Main and North streets)",lat:31.603813,lon:-94.655858,blurb:["Nacogdoches calls itself the Garden Capital of Texas; this mural near the corner of Main and North streets celebrates it."],hours:""},
+{id:"m-welcome",cat:"mural",name:"Welcome to Nacogdoches & The Eyes of Father Margil",addr:"109 South St. (Main and South streets)",lat:31.603735,lon:-94.656012,blurb:["Two murals at one address. The welcome mural replaced a faded billboard and flies the nine flags of the town’s history."],hours:""},
+{id:"m-pilar",cat:"mural",name:"Our Lady of Pilar mural",addr:"108 E. Pilar St. (Red House Winery)",lat:31.60289,lon:-94.65628,blurb:["On the Red House Winery building."],hours:""},
+{id:"m-legacy",cat:"mural",name:"Nacogdoches Legacy mural",addr:"202 S. Pecan St.",lat:31.60269,lon:-94.655648,blurb:["One of the downtown mural tour’s stops."],hours:""},
+{id:"m-figure",cat:"mural",name:"Nacogdoches Figureheads mural",addr:"204 E. Pilar St.",lat:31.602736,lon:-94.655438,blurb:["One of the downtown mural tour’s stops."],hours:""},
+{id:"m-coke",cat:"mural",name:"Coca-Cola mural",addr:"40 S. Fredonia St.",lat:31.60315,lon:-94.65442,approx:true,blurb:["One of the downtown mural tour’s stops. Its spot on the map is approximate."],hours:""},
+{id:"m-sweet",cat:"mural",name:"Sweet Living in Nac mural",addr:"319 E. Pilar St.",lat:31.602431,lon:-94.654483,blurb:["One of the downtown mural tour’s stops."],hours:""},
+{id:"m-love",cat:"mural",name:"I Love Nacogdoches mural",addr:"108 N. Church St.",lat:31.602862,lon:-94.653162,blurb:["One of the downtown mural tour’s stops."],hours:""},
+{id:"m-faith",cat:"mural",name:"A Town Built on Faith mural",addr:"198 North St.",lat:31.60487,lon:-94.655516,blurb:["One of the downtown mural tour’s stops."],hours:""}
+];
 const SANBORN=[
 {year:1891,src:"sanborn/1891.webp",b:[[31.6004795,-94.655262],[31.6051109,-94.6507596]]},
 {year:1906,src:"sanborn/1906.webp",b:[[31.6004356,-94.6560872],[31.6050196,-94.6514591]]}];
 const KEY="nac-tour-v1",LAT0=31.6045,LON0=-94.652,RAD=30;
-let S={visited:{},over:{},shift:{}},yi=SANBORN.length,opac=.85,pos=null,watch=null,openId=null,walkT=null,view=null,resetArm=0;
+let S={visited:{},over:{},shift:{}},yi=SANBORN.length,opac=.85,pcat="all",pshow=true,pos=null,watch=null,openId=null,walkT=null,view=null,resetArm=0;
 try{const t=JSON.parse(localStorage.getItem(KEY));if(t&&t.visited)S={visited:t.visited||{},over:t.over||{},shift:t.shift||{}}}catch(e){}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 const $=i=>document.getElementById(i);
@@ -264,6 +320,7 @@ const pts=STOPS.map(st=>clamp(P(ll(st))));
 const mainPts=pts.filter((p,i)=>!STOPS[i].bonus),pstr=a=>a.map(p=>p[0].toFixed(1)+","+p[1].toFixed(1)).join(" ");
 h+=`<polyline class="route" points="${pstr(mainPts)}"/>`;
 STOPS.forEach((st,i)=>{if(st.bonus)h+=`<polyline class="route b" points="${pstr([mainPts[mainPts.length-1],pts[i]])}"/>`});
+if(pshow)PLACES.forEach(pl=>{if(pcat!=="all"&&pcat!==pl.cat)return;const [x,y]=P(pl);if(x<0||y<0||x>W||y>H)return;h+=`<rect class="pdot c-${pl.cat}" data-pid="${pl.id}" x="${(x-7).toFixed(1)}" y="${(y-7).toFixed(1)}" width="14" height="14" rx="4"/>`});
 const nx=next();
 STOPS.forEach((st,i)=>{const [x,y,off]=pts[i],v=S.visited[st.id];
 let lab=st.short;if(off&&st.bonus)lab+=" · "+fmt(dist(ll(STOPS[6]),ll(st)))+" "+dirName(bearing(ll(STOPS[6]),ll(st)));
@@ -293,6 +350,9 @@ STOPS.forEach(st=>{const m=L.marker([st.lat,st.lon],{keyboard:true,title:st.n+".
 const dir=st.side==="up"?"top":st.side==="down"?"bottom":st.side==="left"?"left":"right";
 m.bindTooltip(st.short,{permanent:true,direction:dir,offset:dir==="right"?[14,0]:dir==="left"?[-14,0]:dir==="top"?[0,-14]:[0,14],className:"ltip"});
 m.on("click",()=>openStop(st.id));LY.pins[st.id]=m});
+LY.places=L.layerGroup().addTo(LM);LY.pp={};
+PLACES.forEach(pl=>{const m=L.marker([pl.lat,pl.lon],{keyboard:true,title:pl.name,zIndexOffset:-200,icon:L.divIcon({className:"",iconSize:[18,18],iconAnchor:[9,9],html:`<div class="ppin c-${pl.cat}"></div>`})});
+m.bindTooltip(pl.name,{direction:"top",offset:[0,-10],className:"ltip"});m.on("click",()=>openPlace(pl.id));LY.pp[pl.id]=m});
 }catch(e){LM=null}}
 function shifted(sb){const d=S.shift[sb.year]||[0,0],la=d[1]/110574,lo=d[0]/(111320*COS);return [[sb.b[0][0]+la,sb.b[0][1]+lo],[sb.b[1][0]+la,sb.b[1][1]+lo]]}
 function showMode(){const on=!!LM&&(real||yi<SANBORN.length);const was=$("mbox").classList.contains("real");$("mbox").classList.toggle("real",on);if(on&&!was&&LM)LM.invalidateSize()}
@@ -304,6 +364,7 @@ function fitL(){if(!LM)return;const b=L.latLngBounds(STOPS.filter(s=>!s.bonus).m
 function drawL(){if(!LM)return;const nx=next();
 STOPS.forEach(st=>{const m=LY.pins[st.id],c=ll(st),v=S.visited[st.id];m.setLatLng([c.lat,c.lon]);
 m.setIcon(L.divIcon({className:"",iconSize:[30,30],iconAnchor:[15,15],html:`<div class="lpin${v?" v":""}${nx&&nx.id===st.id?" nx":""}">${v?"✓":st.n}</div>`}))});
+PLACES.forEach(pl=>{const m=LY.pp[pl.id],on=pshow&&(pcat==="all"||pcat===pl.cat);if(on&&!LY.places.hasLayer(m))LY.places.addLayer(m);if(!on&&LY.places.hasLayer(m))LY.places.removeLayer(m)});
 const main=STOPS.filter(s=>!s.bonus).map(s=>{const c=ll(s);return [c.lat,c.lon]});LY.route.setLatLngs(main);
 const b=STOPS.find(s=>s.bonus);if(b){const c=ll(b);LY.bonus.setLatLngs([main[main.length-1],[c.lat,c.lon]])}
 if(pos){LY.you.setLatLng([pos.lat,pos.lon]).addTo(LM);LY.acc.setLatLng([pos.lat,pos.lon]).setRadius(Math.max(5,pos.acc||5)).addTo(LM);if(pos.src==="gps"&&real&&!LM.getBounds().contains([pos.lat,pos.lon]))LM.panTo([pos.lat,pos.lon])}else{LY.you.remove();LY.acc.remove()}}
@@ -319,6 +380,8 @@ h+=`<div class="row"><button data-open="${nx.id}">About this stop</button><a cla
 h+=`<div class="bar"><i style="width:${(nv/STOPS.length*100).toFixed(0)}%"></i></div><p id="prog">${nv} of ${STOPS.length} visited</p>`;
 $("next").innerHTML=h;
 $("stops").innerHTML=STOPS.map(st=>`<li class="${S.visited[st.id]?"v":""}"><button data-open="${st.id}"><span class="n">${S.visited[st.id]?"✓":st.n}</span><span class="t"><b>${st.name}</b><span>${st.era}</span></span><span class="d">${pos?fmt(dist(pos,ll(st))):""}</span></button></li>`).join("");
+$("chips").innerHTML=[["all","All"],...Object.entries(CATS)].map(([k,v])=>`<button data-cat="${k}" aria-pressed="${pcat===k}">${v}</button>`).join("");
+$("places").innerHTML=PLACES.filter(pl=>pcat==="all"||pl.cat===pcat).map(pl=>({pl,d:pos?dist(pos,pl):null})).sort((a,b)=>a.d===null?0:a.d-b.d).map(({pl,d})=>`<li><button data-place="${pl.id}"><span class="dot c-${pl.cat}"></span><span class="t"><b>${pl.name}</b><span>${CATS[pl.cat]} · ${pl.addr}</span></span><span class="d">${d!==null?fmt(d):""}</span></button></li>`).join("");
 $("bjson").value=JSON.stringify({sanborn_shift_m:S.shift,stops:STOPS.map(st=>{const c=ll(st),o=S.over[st.id];return o?{id:st.id,lat:+c.lat.toFixed(6),lon:+c.lon.toFixed(6),accuracy_m:o[2],pinned:true}:{id:st.id,lat:c.lat,lon:c.lon}})},null,1);
 $("pin").disabled=!pos;then();
 if(!$("bmsg").textContent)$("bmsg").textContent=pos?"":"Pinning needs your location (or a tap on the map, for testing).";
@@ -329,6 +392,14 @@ let h=`<p class="era">${st.n}. ${st.era}</p><h2 id="ct">${st.name}</h2>`;
 if(pos&&dist(pos,c)<=RAD+Math.min(pos.acc||0,25))h+=`<p class="arr">You’re here.</p>`;
 h+=st.story.map(p=>`<p>${p}</p>`).join("")+`<p class="look"><b>Look for:</b> ${st.look}</p><p class="small">${st.hours}${st.walk?" "+st.walk:""}</p>`;
 h+=`<div class="row"><button id="close">Close</button><a class="btn ghost" href="${dirUrl(st)}" target="_blank" rel="noopener">Walking directions</a><button class="ghost" data-mark="${id}">${v?"Mark not visited":"Mark visited"}</button></div>`;
+$("card").innerHTML=h;$("sheet").classList.add("on");$("close").focus()}
+function openPlace(id){const pl=PLACES.find(p=>p.id===id);if(!pl)return;openId="p:"+id;
+const dirU="https://www.google.com/maps/dir/?api=1&travelmode=walking&destination="+pl.lat.toFixed(6)+","+pl.lon.toFixed(6);
+let h=`<p class="era">${CATS[pl.cat]}</p><h2 id="ct">${pl.name}</h2><p class="small" style="margin-top:-6px">${pl.addr}${pos?" · "+fmt(dist(pos,pl))+" "+dirName(bearing(pos,pl)):""}</p>`;
+h+=pl.blurb.map(p=>`<p>${p}</p>`).join("");
+if(pl.hours)h+=`<p class="look"><b>Hours:</b> ${pl.hours}</p>`;
+h+=`<p class="small">${CHECKED}. Businesses change, so check before you make a special trip.</p>`;
+h+=`<div class="row"><button id="close">Close</button><a class="btn ghost" href="${dirU}" target="_blank" rel="noopener">Walking directions</a></div>`;
 $("card").innerHTML=h;$("sheet").classList.add("on");$("close").focus()}
 function closeStop(){openId=null;$("sheet").classList.remove("on")}
 
@@ -361,17 +432,20 @@ const f=step/d;setPos({lat:pos.lat+(c.lat-pos.lat)*f,lon:pos.lon+(c.lon-pos.lon)
 
 $("go").addEventListener("click",()=>{stopWalk();startGPS()});
 $("walk").addEventListener("click",()=>walkT?stopWalk():startWalk());
-$("map").addEventListener("click",e=>{const g=e.target.closest(".stop");if(g){openStop(g.dataset.id);return}
+$("map").addEventListener("click",e=>{const g=e.target.closest(".stop");if(g){openStop(g.dataset.id);return}const pd=e.target.closest(".pdot");if(pd){openPlace(pd.dataset.pid);return}
 if(!view)return;const r=$("map").getBoundingClientRect();tapAt(unxy((e.clientX-r.left-view.ox)/view.s,(e.clientY-r.top-view.oy)/view.s))});
 function tapAt(p){if(watch!==null){status("Location is on, so taps don’t move you. Reload the page to go back to tapping.");return}
 stopWalk();status("Pretend position set by tap.");setPos({lat:p.lat,lon:p.lon,acc:8,src:"sim"})}
 $("map").addEventListener("keydown",e=>{const g=e.target.closest&&e.target.closest(".stop");if(g&&(e.key==="Enter"||e.key===" ")){e.preventDefault();openStop(g.dataset.id)}});
-document.addEventListener("click",e=>{const o=e.target.closest("[data-open]"),m=e.target.closest("[data-mark]");
+document.addEventListener("click",e=>{const pb=e.target.closest("[data-place]");if(pb){openPlace(pb.dataset.place);return}
+const cb=e.target.closest("[data-cat]");if(cb){pcat=cb.dataset.cat;render();return}
+const o=e.target.closest("[data-open]"),m=e.target.closest("[data-mark]");
 if(o)openStop(o.dataset.open);
 if(m){const id=m.dataset.mark;if(S.visited[id]){delete S.visited[id];save()}else visit(id,false);if(openId)openStop(id);render()}
 if(e.target.id==="close"||e.target.id==="sheet")closeStop()});
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&openId)closeStop()});
 $("reset").addEventListener("click",()=>{if(Date.now()-resetArm<4000){S.visited={};save();resetArm=0;$("reset").textContent="Start over";stopWalk();render()}else{resetArm=Date.now();$("reset").textContent="Tap again to clear progress";setTimeout(()=>{$("reset").textContent="Start over"},4000)}});
+$("pshow").addEventListener("change",()=>{pshow=$("pshow").checked;render()});
 $("bstop").innerHTML=STOPS.map(s=>`<option value="${s.id}">${s.n}. ${s.name}</option>`).join("");
 $("pin").addEventListener("click",()=>{if(!pos)return;const id=$("bstop").value;S.over[id]=[+pos.lat.toFixed(6),+pos.lon.toFixed(6),Math.round(pos.acc||0)];save();
 $("bmsg").textContent=`Pinned ${byId(id).name} here${pos.src==="sim"?" (from a map tap, so only a test)":", accurate to about "+fmt(pos.acc)}.`;render()});
@@ -389,7 +463,7 @@ if(e.target.id==="nreset"&&SANBORN[yi]){delete S.shift[SANBORN[yi].year];save();
 initL();
 const lObs=new ResizeObserver(()=>{if(LM)LM.invalidateSize()});lObs.observe($("lmap"));
 const mapObs=new ResizeObserver(draw);mapObs.observe($("map"));
-const boot=d=>{if(d&&d.S)S=Object.assign({visited:{},over:{},shift:{}},d.S);if(d&&d.yi!=null){yi=d.yi;$("yr").value=yi}if(d&&d.opac){opac=d.opac;$("op").value=opac*100;$("opl").textContent=Math.round(opac*100)+"%"}if(d&&d.pos)pos=d.pos;render();if(d&&d.openId)openStop(d.openId)};
+const boot=d=>{if(d&&d.S)S=Object.assign({visited:{},over:{},shift:{}},d.S);if(d&&d.yi!=null){yi=d.yi;$("yr").value=yi}if(d&&d.opac){opac=d.opac;$("op").value=opac*100;$("opl").textContent=Math.round(opac*100)+"%"}if(d&&d.pos)pos=d.pos;render();if(d&&d.openId){if(String(d.openId).startsWith("p:"))openPlace(d.openId.slice(2));else openStop(d.openId)}};
 const hot=window.claude&&window.claude.hot;
 if(hot&&hot.snapshot)hot.snapshot(()=>({S,yi,opac,pos:pos&&pos.src==="sim"?pos:null,openId}));
 if(hot&&hot.ready)hot.ready(boot);else boot(hot&&hot.data||{});
